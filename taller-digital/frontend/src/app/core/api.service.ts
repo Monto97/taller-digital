@@ -2,7 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
-  AdminResumen, AdminTaller, ClienteResumen, DatosTaller, EntregaReciente, ErrorApi, EstadoOrden, MedioPago, MpEstado, Orden, OrdenHistorial, OrdenPublica, PanelNumeros, PlantillaWhatsapp, Sesion, Tablero, TipoItem, TipoVehiculo, Vehiculo,
+  AdminResumen, AdminTaller, ClienteResumen, DatosTaller, EntregaReciente, ErrorApi, EstadoOrden, MedioPago, MpEstado, Orden, OrdenHistorial, OrdenPublica, PanelNumeros, PlantillaWhatsapp, RecepcionPorVoz, Sesion, Tablero, TipoItem, TipoVehiculo, Vehiculo,
 } from './modelos';
 
 /** En desarrollo el proxy de Angular manda /api al backend (ver proxy.conf.json). */
@@ -219,6 +219,15 @@ export class ApiService {
   }
   mpDesconectar() {
     return this.delete<{ desconectado: boolean }>('/mp/conexion');
+  }
+
+  // Asistente por voz
+  vozEstado() {
+    return this.get<{ disponible: boolean }>('/voz/estado');
+  }
+  /** Manda el audio tal cual: el Content-Type sale del tipo del Blob (audio/webm, audio/mp4...). */
+  recepcionPorVoz(audio: Blob) {
+    return this.post<RecepcionPorVoz>('/voz/recepcion', audio);
   }
 
   // Público (link del cliente, sin login)

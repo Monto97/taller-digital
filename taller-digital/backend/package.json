@@ -9,9 +9,11 @@
     "test": "node --test --test-concurrency=1 \"tests/**/*.test.js\"",
     "db:init": "node scripts/init-db.js",
     "crear-taller": "node scripts/crear-taller.js",
-    "limpiar-datos": "node scripts/limpiar-datos-viejos.js"
+    "limpiar-datos": "node scripts/limpiar-datos-viejos.js",
+    "eval:voz": "node scripts/eval-voz.js"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
     "dotenv": "^18.0.5",

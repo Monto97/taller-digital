@@ -279,6 +279,32 @@ export interface MpEstado {
   expires_at?: string | null;
 }
 
+// ---------- Asistente por voz ----------
+
+/** Lo que se entendió del dictado. null = no se dijo. */
+export interface DatosDictados {
+  patente: string | null;
+  tipo: TipoVehiculo | null;
+  marca: string | null;
+  modelo: string | null;
+  km: number | null;
+  cliente_nombre: string | null;
+  cliente_telefono: string | null;
+  motivo: string | null;
+}
+
+/** Borrador para completar "Recibir vehículo". No guarda nada: el mecánico lo revisa y confirma. */
+export interface RecepcionPorVoz {
+  transcripcion: string;
+  datos: DatosDictados;
+  /** false si no se dijo patente o no tiene formato argentino. */
+  patente_valida: boolean;
+  /** Vehículos del taller con una patente a un carácter de la dictada: posible error al escuchar. */
+  parecidas: { id: number; patente: string; marca: string | null; modelo: string | null; cliente: string }[];
+  /** Dudas que el asistente quiere que el mecánico revise. */
+  aclaraciones: string[];
+}
+
 export interface ErrorApi {
   codigo: string;
   mensaje: string;

@@ -45,6 +45,14 @@ const schema = z.object({
   // Aviso al celular cuando un taller se registra solo. Una URL de ntfy.sh con un tema
   // que solo vos conozcas (ej. https://ntfy.sh/taller-digital-registros-x7k2). Vacío = sin aviso.
   AVISO_REGISTRO_URL: z.string().default(''),
+  // Asistente por voz para recibir vehículos (opcional). Sin las dos claves, el botón de dictar no aparece.
+  // Claude interpreta lo dictado; el audio lo pasa a texto un servicio de transcripción compatible con
+  // la API de OpenAI (OpenAI o Groq, por ejemplo).
+  ANTHROPIC_API_KEY: z.string().default(''),
+  IA_MODELO: z.string().default('claude-opus-5-5'),
+  STT_API_KEY: z.string().default(''),
+  STT_URL: z.url().default('https://api.openai.com/v1/audio/transcriptions'),
+  STT_MODELO: z.string().default('gpt-4o-mini-transcribe'),
 });
 
 const parsed = schema.safeParse(process.env);

@@ -15,6 +15,7 @@ Este repositorio contiene el **MVP**: lo mínimo para que un taller real deje el
 - Avisos por WhatsApp mediante links `wa.me` con el mensaje ya armado (sin API paga).
 - Tablero del día e historial por vehículo.
 - Lista de próximos services para recordar a los clientes.
+- Asistente por voz (opcional): el mecánico dicta patente, vehículo, dueño y motivo, y se completa la recepción. Ver [docs/ASISTENTE-VOZ.md](docs/ASISTENTE-VOZ.md).
 
 **Queda para después:** stock de repuestos, cobros con Mercado Pago, facturación electrónica ARCA, reportes, turnos, fotos y envío automático de WhatsApp por API.
 
@@ -26,6 +27,7 @@ Este repositorio contiene el **MVP**: lo mínimo para que un taller real deje el
 | Backend | Node.js + Express |
 | Base de datos | MySQL 8 |
 | Autenticación | JWT |
+| IA (opcional) | Claude (API de Anthropic) + un servicio de transcripción de audio |
 
 ## Estructura
 
@@ -38,6 +40,7 @@ taller-digital/
 │   └── schema.sql              # Schema completo de MySQL
 ├── docs/
 │   ├── API.md                  # Endpoints, requests y responses
+│   ├── ASISTENTE-VOZ.md        # Asistente por voz: diseño, evaluación y costos
 │   ├── DATABASE.md             # Modelo de datos, estados y decisiones
 │   ├── DEPLOY.md               # Cómo publicarlo en Railway
 │   └── diagrama-bd.drawio      # Diagrama entidad-relación editable
@@ -55,7 +58,8 @@ taller-digital/
     │       ├── clientes/       # alta, búsqueda, edición
     │       ├── vehiculos/      # alta, búsqueda por patente, historial
     │       ├── ordenes/        # órdenes, estados, ítems, presupuesto, WhatsApp, tablero
-    │       └── publico/        # link del cliente: ver estado y aprobar o rechazar
+    │       ├── publico/        # link del cliente: ver estado y aprobar o rechazar
+    │       └── voz/            # asistente por voz: audio → texto → Claude → borrador de recepción
     ├── scripts/                # init-db (crea tablas) y crear-taller (alta de talleres)
     └── tests/                  # Tests de integración contra una base _test
 └── frontend/
@@ -155,6 +159,7 @@ npm test
 
 - [Modelo de datos](docs/DATABASE.md): tablas, diagrama, estados de la orden y decisiones de diseño.
 - [API](docs/API.md): todos los endpoints con ejemplos.
+- [Asistente por voz](docs/ASISTENTE-VOZ.md): cómo funciona, decisiones de diseño, evaluación y costos.
 - [Publicar en internet](docs/DEPLOY.md): Railway, variables, alta del taller y app en el celular.
 - [Diagrama editable](docs/diagrama-bd.drawio): abrilo en [app.diagrams.net](https://app.diagrams.net) o con la extensión Draw.io Integration de VS Code.
 

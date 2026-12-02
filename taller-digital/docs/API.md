@@ -301,6 +301,45 @@ Los endpoints públicos tienen rate limit de 30 requests por minuto por IP, para
 
 ---
 
+## Asistente por voz
+
+Opcional: necesita `ANTHROPIC_API_KEY` y `STT_API_KEY` en el servidor (ver [ASISTENTE-VOZ.md](ASISTENTE-VOZ.md)). Interpreta un dictado y devuelve un **borrador** para completar el formulario de recepción: no guarda nada. La orden se crea después con `POST /ordenes`.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/voz/estado` | `{ "disponible": true }` si el servidor tiene las claves configuradas. |
+| POST | `/voz/recepcion` | El body es el audio tal cual (máximo 10 MB), con su `Content-Type`: `audio/webm`, `audio/mp4`, `audio/ogg`, `audio/mpeg` o `audio/wav`. |
+| POST | `/voz/recepcion/texto` | Igual, pero con el texto ya escrito: `{ "texto": "Entró la AB 123 CD..." }`. Sirve para probar sin micrófono. |
+
+Respuesta de los dos `POST`:
+
+```json
+{
+  "transcripcion": "Entró un Cronos patente a e cuatro ocho dos k d de Juan Pérez...",
+  "datos": {
+    "patente": "AE482KD", "tipo": "auto", "marca": "Fiat", "modelo": "Cronos", "km": 120000,
+    "cliente_nombre": "Juan Pérez", "cliente_telefono": "2215550143", "motivo": "Hace ruido al frenar."
+  },
+  "patente_valida": true,
+  "parecidas": [{ "id": 12, "patente": "AE482KT", "marca": "Fiat", "modelo": "Cronos", "cliente": "Juan Pérez" }],
+  "aclaraciones": ["No quedó clara la última letra de la patente."]
+}
+```
+
+Los datos que no se dijeron vienen en `null`. `patente_valida` es `false` si no se dijo patente o no tiene formato argentino. `parecidas` trae los vehículos del taller cuya patente difiere en un carácter de la dictada (posible error al escuchar); si la patente dictada ya está cargada, viene vacío.
+
+| HTTP | Código | Cuándo |
+|---|---|---|
+| 400 | `AUDIO_VACIO` | El body no trae audio. |
+| 413 | `MUY_GRANDE` | El audio supera los 10 MB. |
+| 415 | `FORMATO_AUDIO` | Formato de audio no soportado. |
+| 422 | `AUDIO_SIN_VOZ` | La grabación no tenía voz. |
+| 429 | `DEMASIADOS_INTENTOS` | Más de 10 dictados por minuto del mismo usuario. |
+| 502 | `TRANSCRIPCION_FALLO` / `IA_FALLO` | Falló el servicio de transcripción o Claude. |
+| 503 | `IA_NO_CONFIGURADA` / `IA_OCUPADA` | Faltan las claves en el servidor, o Claude está limitando pedidos. |
+
+---
+
 ## Admin
 
 Solo para los emails de la variable `ADMIN_EMAILS`. Se verifica contra la base en cada request (no se confía en el token), así sacar un email de la lista corta el acceso al instante. Para cualquier otro usuario responde `403 SIN_PERMISO`. Es la única parte de la API que ve datos de **todos** los talleres.

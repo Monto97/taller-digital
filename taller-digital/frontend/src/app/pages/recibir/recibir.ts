@@ -1,8 +1,9 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService, DatosNuevaOrden, errorDe } from '../../core/api.service';
-import { EstadoOrden, Orden, TipoVehiculo, Vehiculo } from '../../core/modelos';
+import { Grabador, mensajeMicrofono } from '../../core/grabador';
+import { DatosDictados, EstadoOrden, Orden, RecepcionPorVoz, TipoVehiculo, Vehiculo } from '../../core/modelos';
 import { ETIQUETA_ESTADO, KmPipe, Patente, nombreVehiculo, normalizarPatente } from '../../shared/compartido';
 
 type Paso = 'patente' | 'datos' | 'listo';
@@ -29,11 +30,56 @@ type Paso = 'patente' | 'datos' | 'listo';
             <button type="submit" class="btn btn-primario btn-ancho" [disabled]="!patente.trim() || ocupado()">
               {{ ocupado() ? 'Buscando…' : 'Seguir' }}
             </button>
+
+            @if (vozDisponible()) {
+              <div class="separador"><span>o dictalo</span></div>
+              <button type="button" class="btn btn-oscuro btn-ancho btn-voz" [class.grabando]="grabando()"
+                      [disabled]="interpretando() || ocupado()" (click)="alternarGrabacion()">
+                @if (interpretando()) {
+                  Entendiendo lo que dijiste…
+                } @else if (grabando()) {
+                  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>
+                  Terminar · {{ tiempoGrabado() }}
+                } @else {
+                  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  Dictar los datos
+                }
+              </button>
+              @if (!grabando() && !interpretando()) {
+                <span class="ayuda">Decí la patente, marca y modelo, nombre y celular del dueño, los kilómetros y qué hay que hacerle.</span>
+              }
+            }
           </form>
         }
 
         @case ('datos') {
           <form class="pila">
+            @if (dictado(); as d) {
+              <div class="aviso aviso-info dictado">
+                <strong>Lo completé con lo que dictaste.</strong> Revisá los datos antes de guardar.
+                @if (d.aclaraciones.length) {
+                  <ul>
+                    @for (aclaracion of d.aclaraciones; track $index) { <li>{{ aclaracion }}</li> }
+                  </ul>
+                }
+                <details>
+                  <summary>Lo que entendí</summary>
+                  <p>{{ d.transcripcion }}</p>
+                </details>
+              </div>
+            }
+
+            @if (patentesParecidas().length) {
+              <div class="aviso aviso-info dictado">
+                <strong>¿No será alguno de estos?</strong> Al escuchar se puede confundir una letra.
+                @for (p of patentesParecidas(); track p.id) {
+                  <button type="button" class="btn btn-borde btn-ancho" (click)="usarPatente(p.patente)">
+                    {{ p.patente }} · {{ [p.marca, p.modelo].join(' ').trim() || 'Vehículo' }} de {{ p.cliente }}
+                  </button>
+                }
+              </div>
+            }
+
             <div class="panel pila">
               <div class="cabecera">
                 <app-patente [valor]="patenteNormalizada()" [tipo]="vehiculo()?.tipo ?? tipo" [grande]="true" />
@@ -165,13 +211,41 @@ type Paso = 'patente' | 'datos' | 'listo';
     .km { max-width: 220px; }
     .arranque { display: flex; flex-direction: column; gap: 10px; }
     .centrado { align-items: center; text-align: center; }
+    .separador { display: flex; align-items: center; gap: 12px; color: var(--texto-suave); font-size: .9rem; }
+    .separador::before, .separador::after { content: ''; flex: 1; border-top: 1px solid var(--linea); }
+    /* Botón grande: se toca con las manos sucias, a veces con un nudillo. */
+    .btn-voz { min-height: 72px; font-size: 1.15rem; display: flex; align-items: center; justify-content: center; gap: 10px; }
+    .btn-voz.grabando { background: var(--rojo); animation: latido 1.4s ease-in-out infinite; }
+    @keyframes latido { 50% { opacity: .8; } }
+    @media (prefers-reduced-motion: reduce) { .btn-voz.grabando { animation: none; } }
+    .dictado { display: flex; flex-direction: column; gap: 8px; }
+    .dictado ul { margin: 0; padding-left: 20px; }
+    .dictado summary { cursor: pointer; color: var(--texto-suave); }
+    .dictado details p { margin: 6px 0 0; font-style: italic; }
   `,
 })
-export class Recibir implements OnInit {
+export class Recibir implements OnInit, OnDestroy {
   private api = inject(ApiService);
   readonly nombre = nombreVehiculo;
   private route = inject(ActivatedRoute);
   private router = inject(Router);
+  private grabador = new Grabador();
+
+  // Asistente por voz
+  vozDisponible = signal(false);
+  readonly grabando = this.grabador.grabando;
+  readonly tiempoGrabado = computed(() => {
+    const s = this.grabador.segundos();
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  });
+  interpretando = signal(false);
+  /** Lo último que se entendió por voz, combinado con los dictados anteriores. */
+  dictado = signal<RecepcionPorVoz | null>(null);
+  /** Solo mientras la patente en pantalla sea la dictada: si la cambian a mano, ya no aplican. */
+  readonly patentesParecidas = computed(() => {
+    const d = this.dictado();
+    return !this.vehiculo() && d?.datos.patente === this.patenteNormalizada() ? d.parecidas : [];
+  });
 
   paso = signal<Paso>('patente');
   vehiculo = signal<Vehiculo | null>(null);
@@ -200,6 +274,84 @@ export class Recibir implements OnInit {
       this.patente = desdeBusqueda;
       this.buscarPatente();
     }
+    if (Grabador.soportado()) {
+      this.api.vozEstado().then((e) => this.vozDisponible.set(e.disponible)).catch(() => undefined);
+    }
+  }
+
+  ngOnDestroy() {
+    this.grabador.cancelar();
+  }
+
+  /** Un toque empieza a grabar, otro termina. Al terminar, manda el audio a interpretar. */
+  async alternarGrabacion() {
+    if (this.grabando()) {
+      this.grabador.detener();
+      return;
+    }
+    this.error.set('');
+    let audio: Blob;
+    try {
+      audio = await this.grabador.grabar();
+    } catch (err) {
+      this.error.set(mensajeMicrofono(err));
+      return;
+    }
+    if (!audio.size) return; // se canceló
+
+    this.interpretando.set(true);
+    try {
+      await this.aplicarDictado(await this.api.recepcionPorVoz(audio));
+    } catch (err) {
+      this.error.set(errorDe(err).mensaje);
+    } finally {
+      this.interpretando.set(false);
+    }
+  }
+
+  /**
+   * Completa el formulario con lo dictado, como si lo hubiera escrito el mecánico.
+   * No guarda nada: la orden se crea recién cuando toca uno de los botones de siempre.
+   */
+  private async aplicarDictado(nuevo: RecepcionPorVoz) {
+    // Si ya se había dictado algo, se combina: así, si no se entendió la patente,
+    // alcanza con grabar de nuevo solo la patente sin perder el resto.
+    const anterior = this.dictado();
+    const conPatente = nuevo.datos.patente ? nuevo : (anterior ?? nuevo);
+    const recepcion: RecepcionPorVoz = {
+      ...conPatente,
+      transcripcion: anterior ? `${anterior.transcripcion}\n${nuevo.transcripcion}` : nuevo.transcripcion,
+      datos: combinar(anterior?.datos, nuevo.datos),
+      aclaraciones: nuevo.aclaraciones,
+    };
+    this.dictado.set(recepcion);
+
+    const d = recepcion.datos;
+    this.tipo = d.tipo ?? this.tipo;
+    this.marca = d.marca ?? this.marca;
+    this.modelo = d.modelo ?? this.modelo;
+    this.clienteNombre = d.cliente_nombre ?? this.clienteNombre;
+    this.telefono = d.cliente_telefono ?? this.telefono;
+    this.motivo = d.motivo ?? this.motivo;
+    this.km = d.km ?? this.km;
+
+    if (!d.patente) {
+      this.error.set('No escuché la patente. Escribila o tocá Dictar y decí solo la patente.');
+      return;
+    }
+    this.patente = d.patente;
+    if (!recepcion.patente_valida) {
+      this.error.set(`Entendí la patente ${d.patente}, pero no tiene formato argentino. Corregila o, si es extranjera, tocá Seguir.`);
+      return;
+    }
+    // La patente es la llave: con ella se sigue por el camino de siempre
+    // (si el vehículo ya existe lo abre, si no, va al alta con los datos dictados).
+    await this.buscarPatente();
+  }
+
+  usarPatente(patente: string) {
+    this.patente = patente;
+    this.buscarPatente();
   }
 
   async buscarPatente() {
@@ -211,7 +363,7 @@ export class Recibir implements OnInit {
     try {
       const vehiculo = await this.api.vehiculoPorPatente(patente);
       this.vehiculo.set(vehiculo);
-      this.km = vehiculo.km_actual;
+      this.km = this.dictado()?.datos.km ?? vehiculo.km_actual;
       this.paso.set('datos');
     } catch (err) {
       const e = errorDe(err);
@@ -289,7 +441,15 @@ export class Recibir implements OnInit {
     Object.assign(this, { patente: '', tipo: 'auto', marca: '', modelo: '', clienteNombre: '', telefono: '', motivo: '', km: null, formatoLibre: false });
     this.vehiculo.set(null);
     this.creada.set(null);
+    this.dictado.set(null);
     this.paso.set('patente');
     this.router.navigate(['/recibir']);
   }
+}
+
+/** Lo nuevo pisa a lo anterior, salvo lo que esta vez no se dijo. */
+function combinar(anterior: DatosDictados | undefined, nuevo: DatosDictados): DatosDictados {
+  if (!anterior) return nuevo;
+  const conValor = Object.entries(nuevo).filter(([, valor]) => valor != null);
+  return { ...anterior, ...Object.fromEntries(conValor) };
 }
